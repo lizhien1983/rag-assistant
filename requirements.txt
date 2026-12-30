@@ -1,0 +1,17 @@
+streamlit>=1.36
+openai>=1.40
+numpy>=1.26
+pypdf>=4.2
+pdfplumber>=0.11
+python-dotenv>=1.0
+reportlab>=4.0
+
+# Vector store: default auto (try FAISS, fall back to pure numpy — no native dependency)
+# Corporate laptops often block unsigned libraries via DLL policy, so FAISS / Chroma must stay optional
+# faiss-cpu>=1.8
+# chromadb>=0.5,<2
+
+# LangChain: used when installed, otherwise the built-in equivalents take over
+# langchain-core>=0.3
+# langchain-text-splitters>=0.3
+# langchain-openai>=0.2

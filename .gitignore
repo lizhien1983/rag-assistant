@@ -1,0 +1,10 @@
+.env
+data/chroma_db/
+data/faiss_db/
+data/numpy_db/
+data/ingest_state.json
+samples/documents/*.pdf
+__pycache__/
+*.pyc
+.venv/
+.DS_Store
