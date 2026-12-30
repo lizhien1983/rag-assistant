@@ -18,14 +18,25 @@ OUT.mkdir(parents=True, exist_ok=True)
 MIRROR.mkdir(parents=True, exist_ok=True)
 
 FONT_CANDIDATES = [
+    # Linux
     "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
-    "/usr/share/fonts/truetype/arphic/uming.ttc",
     "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/truetype/arphic/uming.ttc",
     "/home/user/.fonts/simhei-sc.otf",
+    # Windows
+    r"C:\Windows\Fonts\msyh.ttc",
+    r"C:\Windows\Fonts\simhei.ttf",
+    r"C:\Windows\Fonts\simsun.ttc",
+    # macOS
+    "/System/Library/Fonts/PingFang.ttc",
+    "/Library/Fonts/Arial Unicode.ttf",
 ]
 
+FONT = "Helvetica"
 
-def _register_font() -> str:
+
+def _register_cjk() -> str | None:
+    """找一个能写中文的字体。找不到就退回 reportlab 自带的 CID 字体（无需字体文件）。"""
     for path in FONT_CANDIDATES:
         if not Path(path).exists():
             continue
@@ -35,16 +46,28 @@ def _register_font() -> str:
             return "CJK"
         except Exception:
             continue
-    for path in glob.glob("/usr/share/fonts/**/*.ttf", recursive=True):
+    for path in glob.glob("/usr/share/fonts/**/*.ttf", recursive=True) + glob.glob(
+        r"C:\Windows\Fonts\*.ttf"
+    ):
         try:
             pdfmetrics.registerFont(TTFont("CJK", path))
             return "CJK"
         except Exception:
             continue
-    return "Helvetica"
+    try:
+        from reportlab.pdfbase.cidfonts import UnicodeCIDFont
+
+        pdfmetrics.registerFont(UnicodeCIDFont("STSong-Light"))
+        return "STSong-Light"
+    except Exception:
+        return None
 
 
-FONT = _register_font()
+FONT_CJK = _register_cjk()
+
+
+def _has_cjk(text: str) -> bool:
+    return any("\u4e00" <= ch <= "\u9fff" for ch in text)
 
 
 def write_pdf(filename: str, pages: list[str]) -> Path:
@@ -52,14 +75,16 @@ def write_pdf(filename: str, pages: list[str]) -> Path:
     c = canvas.Canvas(str(path), pagesize=A4)
     width, height = A4
     for page_no, body in enumerate(pages, start=1):
-        c.setFont(FONT, 11)
+        # 含中文的页必须用 CJK 字体，否则字会变成 ■，抽文字时也拿不到字
+        font = FONT_CJK if (_has_cjk(body) and FONT_CJK) else FONT
+        c.setFont(font, 11)
         y = height - 60
         for line in body.split("\n"):
             if y < 60:
                 break
             c.drawString(56, y, line[:90])
             y -= 18
-        c.setFont(FONT, 8)
+        c.setFont(font, 8)
         c.drawRightString(width - 56, 36, f"- {page_no} -")
         c.showPage()
     c.save()
@@ -183,6 +208,6 @@ if __name__ == "__main__":
         write_pdf("Aurora-X200-Warranty-Terms.pdf", WARRANTY),
         write_pdf("Aurora-X200-Quick-Guide-zh.pdf", CN_DOC),
     ]
-    print(f"字体：{FONT}")
+    print(f"字体：拉丁 {FONT} / 中文 {FONT_CJK}")
     for f in files:
         print(f"{f.name}  {f.stat().st_size/1024:.1f} KB")

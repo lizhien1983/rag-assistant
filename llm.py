@@ -35,8 +35,8 @@ class MockChat:
         q_tok = {t for t in tokenize(question) if len(t) >= 2}
         q_num = set(re.findall(r"\d+(?:\.\d+)?", question))
 
-        best = []  # (block_no, pos, score, sentence)
-        for block in ctx.split("\n\n---\n\n"):
+        best = []  # (block_no, pos, score, sentence, block_rank)
+        for block_rank, block in enumerate(ctx.split("\n\n---\n\n")):
             block = block.strip()
             m = re.match(r"\[(\d+)\]\s+source=.*?page=(\d+)\s*", block, re.S)
             if m:
@@ -53,25 +53,27 @@ class MockChat:
                 if q_num:
                     score += 1.5 * len(q_num & set(re.findall(r"\d+(?:\.\d+)?", sent)))
                 if score > 0:
-                    best.append((no, pos, score, sent))
+                    best.append((no, pos, score, sent, block_rank))
 
         if not best:
             return _Msg("(offline extractive mode) 命中了片段，但没有语义模型可组织答案，接上 Key 后由模型作答。 [1]")
 
-        best.sort(key=lambda x: -x[2])
-        picked, seen = [], set()
-        for item in best:
-            key = item[3][:40]
-            if key in seen:
+        # 只取每一个召回片段里最贴合的那一句，且只看前两个片段：
+        # 词面打分分不清「同义词」和「同一个词出现在另一段无关的话里」，放宽到全部片段
+        # 就会把保修条款、错误码这种碰巧含同一个词的句子也拼进答案。
+        top = max(b[2] for b in best)
+        picked, used_blocks = [], set()
+        for item in sorted(best, key=lambda x: -x[2]):
+            if item[4] > 1 or item[2] < 0.6 * top or item[4] in used_blocks:
                 continue
-            seen.add(key)
+            used_blocks.add(item[4])
             picked.append(item)
-            if len(picked) >= 3:
+            if len(picked) >= 2:
                 break
         picked.sort(key=lambda x: (x[0], x[1]))
 
         out, used = [], []
-        for no, _pos, _s, sent in picked:
+        for no, _pos, _s, sent, _rank in picked:
             if len(" ".join(out)) + len(sent) > self.MAX_CHARS:
                 break
             out.append(sent)
